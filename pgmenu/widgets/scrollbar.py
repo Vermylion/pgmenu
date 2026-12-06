@@ -57,6 +57,8 @@ class Scrollbar(Widget, RectMixin, ActionableMixin):
 
         self.disable_track = resolve_kwarg(kwargs, "disable_track", self.type)
 
+        self.hide_on_no_overflow = resolve_kwarg(kwargs, "hide_on_no_overflow", self.type)
+
         # Setting base custom animation
         self.base_transparency = resolve_kwarg(kwargs, "base_transparency", self.type)
         if not isinstance(kwargs.get("transparency", None), AnimateType):
@@ -93,13 +95,18 @@ class Scrollbar(Widget, RectMixin, ActionableMixin):
                        h - t if self.placement == pgmenu.BOTTOM else 0 if self.placement == pgmenu.TOP else r)
 
     def draw(self):
-        super().draw()
-
         self._update_base_attr()
 
         # idx picks the axis we care about, y for vertical and x for horizontal
         is_vertical = self.orientation == pgmenu.VERTICAL
         idx = 1 if is_vertical else 0
+
+        if self.hide_on_no_overflow:
+            if self.master.content_size[idx] <= self.master.size[idx]:
+                return
+
+        # Tells lib to call update
+        super().draw()
 
         inner_len = self.size[idx] - 2 * self.margin
         c_size, m_size, s_offset = self.master.content_size[idx], self.master.size[idx], self.master.scroll_offset[idx]

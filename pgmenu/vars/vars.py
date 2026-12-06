@@ -7,6 +7,7 @@ __all__ = [
     "widgets_draw_order",
     "running_animations",
     "cache",
+    "cache_size",
     "Theme",
     "AnimationTheme",
     "widget_cursor",
@@ -37,9 +38,22 @@ cache = {
     "aarect": Cache(),
     "aarect_corner": Cache(),
     "text": Cache(),
+    "text_lines": Cache(),
+    "font": Cache(),
     "surface": Cache(),
     "rect": Cache()
 }
+# Global individual cache size
+cache_size = {
+    "aarect": 1000,
+    "aarect_corner": 100,
+    "text": 50,
+    "text_lines": 1000,
+    "font": 100,
+    "surface": 1000,
+    "rect": 1000
+}
+
 # Formatted later in lib
 Theme = None
 AnimationTheme = None

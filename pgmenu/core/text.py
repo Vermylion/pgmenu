@@ -9,13 +9,10 @@ from pgmenu.vars.constants import THEME
 from pgmenu.core.theme import resolve
 
 
-__all__ = ["match_font", "format_font", "render", "write",
+__all__ = ["match_font", "format_font", "Font", "render", "write",
            "fit_width", "fit_height", "fit_size",
            "fit_width_render", "fit_height_render", "fit_render",
            "fit_width_render_smoothscale", "fit_height_render_smoothscale", "fit_render_smoothscale"]
-
-
-# TODO -> Finish implementing line_spacing arg into every function that takes it as an arg
 
 
 def match_font(font, italic=False, bold=False):
@@ -35,7 +32,7 @@ def match_font(font, italic=False, bold=False):
 
 def format_font(font, italic=False, bold=False):
     # Format font path to default if None
-    if font is None or font == pgmenu.UNSET or font == pgmenu.THEME or font.lower() == "VarelaRound.ttf".lower():
+    if font is None or font.lower() == "VarelaRound.ttf".lower():
         font = os.path.abspath(os.path.join(os.path.dirname(__file__), "../VarelaRound.ttf"))
 
     # Check with system fonts if we still don't have a path
@@ -46,10 +43,44 @@ def format_font(font, italic=False, bold=False):
     return font
 
 
-def Font(font, size = 20, italic=False, bold=False):
-    """Returns a pygame.font.Font object for the given font name."""
+def Font(font: str = THEME,
+         size: int = THEME,
+         italic: bool = THEME,
+         bold: bool = THEME,
+         underline: bool = THEME,
+         strikethrough: bool = THEME):
+    """Returns a cached pygame.font.Font object for the given font name."""
+
+    font = resolve(font, "font", "text")
+    size = resolve(size, "size", "text")
+    italic = resolve(italic, "italic", "text")
+    bold = resolve(bold, "bold", "text")
+    strikethrough = resolve(strikethrough, "strikethrough", "text")
+    underline = resolve(underline, "underline", "text")
+
+    # A teeny bit of formatting
+    size = max(1, round(size))
+
+    # Keep same cache_id in function
+    font_cache_id = (font, size, italic, bold, strikethrough, underline)
+
+    # Load from cache if already in cache
+    font_cached = pgmenu.cache.lru_get("font", font_cache_id)
+    if font_cached is not None:
+        return font_cached
+
     font = pgmenu.text.format_font(font, italic, bold)
-    return pygame.font.Font(font, size)
+
+    text_font = pygame.font.Font(font, size)
+
+    text_font.italic = italic
+    text_font.bold = bold
+    text_font.strikethrough = strikethrough
+    text_font.underline = underline
+
+    pgmenu.cache.lru_set("font", font_cache_id, text_font)
+
+    return text_font
 
 
 def render(text: str = THEME,
@@ -84,17 +115,15 @@ def render(text: str = THEME,
     # Keep same cache_id in function
     cache_id = (text, color, size, font, background, antialias, italic, bold, strikethrough, underline, transparency, line_spacing)
 
-    # Load from cache if already in cache
-    cached = pgmenu.cache.lru_get(cache["text"], cache_id)
+    # Load full text from cache if already in cache
+    cached = pgmenu.cache.lru_get("text", cache_id)
     if cached is not None:
-        return cached
+        # FIXME: Inconsistent output
+        w, h = cached.get_size()
+        is_big = w * h * 4 > 1_000_000 # size in bytes
+        return cached if is_big else cached.copy()
 
-    text_font = Font(font, size, italic, bold)
-
-    text_font.italic = italic
-    text_font.bold = bold
-    text_font.strikethrough = strikethrough
-    text_font.underline = underline
+    text_font = Font(font, size, italic, bold, underline, strikethrough)
 
     if '\n' not in text:
         if text:
@@ -102,27 +131,46 @@ def render(text: str = THEME,
         else:
             text_surface = pygame.Surface((0, 0), pygame.SRCALPHA)
     else:
-        text_lines_surf = [
-            text_font.render(line, antialias, color, background)
-            for line in text.split('\n')
-        ]
+        lines = text.split('\n')
+        text_lines_surf = []
 
-        width = max(surf.get_width() for surf in text_lines_surf)
-        height = sum(surf.get_height()+line_spacing for surf in text_lines_surf)
+        line_height = text_font.get_height() + line_spacing
+        height = line_height * len(lines)
+        width = 0
+
+        for line in lines:
+
+            line_cache_id = (line, color, size, font, background, antialias, italic, bold, strikethrough, underline)
+
+            # Load from cache if already in cache
+            cached_line = pgmenu.cache.lru_get("text_lines", line_cache_id)
+
+            if cached_line is not None:
+                line_surf = cached_line
+            else:
+                line_surf = text_font.render(line, antialias, color, background)
+                pgmenu.cache.lru_set("text_lines", line_cache_id, line_surf)
+
+            text_lines_surf.append(line_surf)
+
+            width = max(width, line_surf.get_width())
 
         text_surface = pygame.Surface((width, height), pygame.SRCALPHA)
 
         y = 0
         for line_surf in text_lines_surf:
             text_surface.blit(line_surf, (0, y))
-            y += line_surf.get_height() + line_spacing
+            y += line_height
 
-    if transparency <= 255:
+    if transparency < 255:
         text_surface.set_alpha(transparency)
 
-    pgmenu.cache.lru_set(cache["text"], cache_id, text_surface)
+    pgmenu.cache.lru_set("text", cache_id, text_surface)
 
-    return text_surface.copy()
+    # FIXME: Inconsistent output
+    w, h = text_surface.get_size()
+    is_big = w * h * 4 > 1_000_000  # size in bytes
+    return text_surface if is_big else text_surface.copy()
 
 
 def write(surface,
@@ -167,11 +215,6 @@ def write(surface,
     surface.blit(text_surface, coords)
 
 
-# FIXME -> Can't be called rect since it doesn't accept coords -> Change name or change input to tuple[int, int, int, int]?
-
-# TODO -> Make fit_width and fit_height counterparts
-
-
 def fit_width(dest_width: int = THEME,
               text: str = THEME,
               margin: int = THEME,
@@ -201,7 +244,7 @@ def fit_width(dest_width: int = THEME,
     cache_id = (text, dest_width, margin, font, italic, bold)
 
     # Load from cache if already in cache
-    cached = pgmenu.cache.lru_get(cache["text"], cache_id)
+    cached = pgmenu.cache.lru_get("text", cache_id)
     if cached is not None:
         return cached
 
@@ -222,7 +265,7 @@ def fit_width(dest_width: int = THEME,
     text_size -= margin * 2
 
     # Cached text size
-    pgmenu.cache.lru_set(cache["text"], cache_id, text_size)
+    pgmenu.cache.lru_set("text", cache_id, text_size)
 
     return text_size
 
@@ -258,7 +301,7 @@ def fit_height(dest_height: int = THEME,
     cache_id = (text, dest_height, margin, font, italic, bold, line_spacing)
 
     # Load from cache if already in cache
-    cached = pgmenu.cache.lru_get(cache["text"], cache_id)
+    cached = pgmenu.cache.lru_get("text", cache_id)
     if cached is not None:
         return cached
 
@@ -279,11 +322,12 @@ def fit_height(dest_height: int = THEME,
     text_size -= margin * 2
 
     # Cached text size
-    pgmenu.cache.lru_set(cache["text"], cache_id, text_size)
+    pgmenu.cache.lru_set("text", cache_id, text_size)
 
     return text_size
 
 
+# FIXME -> Can't be called rect since it doesn't accept coords -> Change name or change input to tuple[int, int, int, int]?
 def fit_size(dest_rect: list[int, int] | tuple[int, int] = THEME,
              text: str = THEME,
              margin: int = THEME,
@@ -315,7 +359,7 @@ def fit_size(dest_rect: list[int, int] | tuple[int, int] = THEME,
     cache_id = (text, dest_rect, margin, font, italic, bold, line_spacing)
 
     # Load from cache if already in cache
-    cached = pgmenu.cache.lru_get(cache["text"], cache_id)
+    cached = pgmenu.cache.lru_get("text", cache_id)
     if cached is not None:
         return cached
 
@@ -343,7 +387,7 @@ def fit_size(dest_rect: list[int, int] | tuple[int, int] = THEME,
     text_size -= margin * 2
 
     # Cached text size
-    pgmenu.cache.lru_set(cache["text"], cache_id, text_size)
+    pgmenu.cache.lru_set("text", cache_id, text_size)
 
     return text_size
 

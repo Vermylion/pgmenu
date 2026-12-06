@@ -4,7 +4,7 @@ import pygame
 import pgmenu
 
 from pgmenu.base import Widget, RectMixin
-from pgmenu.core.animation import Animate, AnimateTuple, AnimateSurface
+from pgmenu.core.animation import Animate, AnimateTuple, AnimateSurface, AnimateType
 from pgmenu.core.theme import resolve, resolve_kwarg
 from pgmenu.vars.constants import THEME
 
@@ -12,7 +12,6 @@ from pgmenu.vars.constants import THEME
 __all__ = ["Frame"]
 
 
-# TODO -> Add ability to expand content_size to content (have it be togglable by a bool)
 # TODO -> Add Scroll Lock (Mouse Middle Button)
 
 
@@ -63,16 +62,16 @@ class Frame(Widget, RectMixin):
         pgmenu.widgets.add(self)
 
     def __setattr__(self, key, value):
+        if key == "content_size" and not isinstance(value, AnimateType):
+            w, h = self._make_2d(value)
+            sw, sh = self._make_2d(self.size)
+            value = max(w, sw), max(h, sh)
+
         super().__setattr__(key, value)
 
-        # FIXME -> Doesn't work with animation
-        if key == "content_size":
-            value = max(value[0], self.size[0]), max(value[1], self.size[1])
-
-            super().__setattr__(key, value)
-
-            if not pgmenu.vars.videoresized:
-                setattr(self, f"base_{key}", value)
+        if key == "content_size" and not pgmenu.vars.videoresized:
+            setattr(self, "base_content_size", self.content_size.base_value
+            if isinstance(self.content_size, AnimateType) else self.content_size)
 
     def add(self, *widgets):
         self.widgets += widgets
@@ -130,8 +129,8 @@ class Frame(Widget, RectMixin):
 
         self.scroll_offset = pgmenu.animation.AnimateTuple([base_x, x], [base_y, y], duration=duration, curve=self.animation_curve, precision=self.animation_precision)
         # Reset previous animation
-        # A new Animate stamps start_time on its first update, so it would move ~0 this frame.
-        # Start its clock one frame ago instead.
+        # A new Animate stamps start_time on its first update, so it would move ~0 this frame
+        # Start its clock one frame ago instead
         start = time.time() - pgmenu.vars.dt
         for item in self.scroll_offset.items:
             item.start_time = start
@@ -182,7 +181,7 @@ class Frame(Widget, RectMixin):
     def update(self, event):
         if self.state == pgmenu.HOVERED or self.state == pgmenu.ACTIVE:
             # FIXME --> Hopefully temporary solution to deactivated active widgets, especially textarea
-            if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
                 if pgmenu.vars.active_widget is not None:
                     pgmenu.vars.active_widget.set_state(pgmenu.NORMAL)
 

@@ -47,6 +47,8 @@ IDLE_EVENT = pygame.USEREVENT + 100
 MOUSE_EVENTS = (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,
                 pygame.MOUSEMOTION, pygame.MOUSEWHEEL)
 
+IS_CE = getattr(pygame, "IS_CE", False)
+
 
 # Only import constants
 __all__ = [name for name in dir() if name.isupper()]

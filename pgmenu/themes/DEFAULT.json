@@ -208,6 +208,7 @@
     "scrollbar_thumb_min_length": 20,
     "scrollbar_margin": 3,
     "scrollbar_disable_track": false,
+    "scrollbar_hide_on_no_overflow": true,
     "#": "+RectMixin attrs",
     "#": "+RectMixin thumb attrs",
 
@@ -221,6 +222,8 @@
     "textarea_margin": 12,
     "textarea_width": 0,
     "textarea_border_radius": null,
+    "textarea_animation_duration": 0.4,
+    "textarea_wrap_text": true,
     "textarea_text_line_spacing": 0,
     "textarea_text_cursor_fill": [255, 255, 255],
     "textarea_text_cursor_margin": 2,

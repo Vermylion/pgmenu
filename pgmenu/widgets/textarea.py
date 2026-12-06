@@ -13,7 +13,8 @@ __all__ = ["TextArea"]
 
 
 # TODO -> Add maybe Scroll Lock?
-#  -> Add Ctrl Z -> Needs limited memory
+# TODO -> Add Ctrl Z -> Needs limited memory
+# TODO -> Refactor all of the code, as it's long, complicated and not optimized -> Needs complete overhaul and redesign
 
 
 class TextArea(Frame, TextMixin, ActionableMixin):
@@ -33,7 +34,6 @@ class TextArea(Frame, TextMixin, ActionableMixin):
 
         self.set_type(pgmenu.TEXTAREA)
 
-        # FIXME -> Widget based inheritance doesn't work well with Theme
         super().__init__(master, coords, size, fill, width, border_radius, **kwargs)
 
         self.border_radius = resolve(border_radius, "border_radius", self.type, round(min(self.size) / 12))
@@ -43,6 +43,8 @@ class TextArea(Frame, TextMixin, ActionableMixin):
         self.text_color = resolve(text_color, "text_color", self.type)
 
         self.margin = resolve(margin, "margin", self.type)
+
+        self.wrap_text = resolve_kwarg(kwargs, "wrap_text", self.type)
 
         self.content_size = resolve_kwarg(kwargs, "content_size", self.type, self.size)
         self.fit_content = resolve_kwarg(kwargs, "fit_content", self.type)
@@ -57,7 +59,8 @@ class TextArea(Frame, TextMixin, ActionableMixin):
         self.text_cursor_final_transparency = resolve_kwarg(kwargs, "text_cursor_final_transparency", self.type)
         # Setting base custom animation
         if not isinstance(kwargs.get("text_cursor_transparency"), AnimateType):
-            self.text_cursor_transparency = pgmenu.animation.Animate(self.text_cursor_transparency, self.text_cursor_final_transparency, 0.4, self.animation_curve, self.animation_precision)
+            self.text_cursor_transparency = pgmenu.animation.Animate(self.text_cursor_transparency, self.text_cursor_final_transparency,
+                                                                     self.animation_duration, self.animation_curve, self.animation_precision)
 
         self._init_rect(kwargs, "text_selection_")
         self.text_selection_fill = resolve_kwarg(kwargs, "text_selection_fill", self.type)
@@ -69,8 +72,38 @@ class TextArea(Frame, TextMixin, ActionableMixin):
         self._prev_left_mouse_click = 0, 0, 0
         # Delimits if a whole word is selected (from double click)
         self._word_anchor = None
-        #
+        # Detect any changes in either text or cursor position
         self._cursor_scroll_key = None
+        # All added in newlines to wrap text
+        self._wrap_newlines = set()
+        # Whether text has changed and not wrapped yet
+        self._wrap_dirty = False
+        # var to prevent calling setattr on text modif
+        self._ctrled_text_modif = False
+
+    def __setattr__(self, key, value):
+        if key == "text" and isinstance(value, str):
+            if '\r' in value:
+                value = value.replace('\r\n', '\n').replace('\r', '\n')
+
+        user_edit = (key == "text" and isinstance(value, str)
+                     and hasattr(self, "_ctrled_text_modif") and not self._ctrled_text_modif and self.wrap_text)
+
+        if user_edit:
+            self._shift_wrap_newlines(self.text, value)  # self.text is still the old text here
+
+        super().__setattr__(key, value)
+
+        if user_edit:
+            self._wrap_dirty = True
+
+    def get_text(self):
+        text = self.text
+
+        for nl_idx in self._wrap_newlines:
+            text = text[:nl_idx] + " " + text[nl_idx:]
+
+        return text
 
     def add(self, *widgets):
         for widget in widgets:
@@ -78,6 +111,26 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                 self.widgets += (widget,)
             else:
                 raise TypeError(f"Only Scrollbar widgets can be added to the TextArea.")
+
+    def _shift_wrap_newlines(self, old, new):
+        """Keep wrap-newline indices valid across one text edit."""
+        limit = min(len(old), len(new))
+        p = 0
+        while p < limit and old[p] == new[p]:
+            p += 1
+        s = 0
+        while s < limit - p and old[-1 - s] == new[-1 - s]:
+            s += 1
+        delta = len(new) - len(old)
+
+        synced = set()
+        for idx in self._wrap_newlines:
+            if idx < p:
+                synced.add(idx)  # before the edit
+            elif idx >= len(old) - s:
+                synced.add(idx + delta)  # after the edit, shifted
+            # inside the edited region: the newline was deleted
+        self._wrap_newlines = synced
 
     def _get_split_idx(self, text, chr_idx, delimiter=" "):
         """
@@ -98,7 +151,7 @@ class TextArea(Frame, TextMixin, ActionableMixin):
             curr_pos = item_end_pos + len(delimiter)
 
         # Fallback for empty text
-        return len(items) - 1, len(items[-1]) if items else 0, 0
+        return (len(items) - 1, len(items[-1])) if items else (0, 0)
 
     def _get_abs_pos(self, text, item_idx, offset, delimiter=" "):
         """Converts (item_idx, offset) back to an absolute cursor pos."""
@@ -116,7 +169,7 @@ class TextArea(Frame, TextMixin, ActionableMixin):
 
     def _get_pos_from_coords(self, text_x, text_y):
         """point in TextArea -> absolute cursor pos"""
-        font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold)
+        font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold, self.text_underline, self.text_strikethrough)
         lines = self.text.split("\n")
 
         line_step = max(1, font.get_height() + self.text_line_spacing)
@@ -168,19 +221,101 @@ class TextArea(Frame, TextMixin, ActionableMixin):
         # scroll_to clamps to the content size and ignores a target it is already heading to
         self.scroll_to(target_x, target_y, animate=True)
 
+    def _get_mouse_text_pos(self):
+        """Text index under the mouse, or None if the mouse is over a child (scrollbar)."""
+        mouse = (pgmenu.vars.mouse_x, pgmenu.vars.mouse_y)
+
+        if any(w.rect.collidepoint(mouse) for w in self.widgets):
+            return None
+
+        x = mouse[0] - self.rect.topleft[0] - self.margin + self.scroll_offset.float_tuple[0]
+        y = mouse[1] - self.rect.topleft[1] - self.margin + self.scroll_offset.float_tuple[1]
+
+        return self._get_pos_from_coords(x, y)
+
+    def _word_bounds(self, pos):
+        """(start, end) of the word around pos, delimited by spaces and newlines."""
+        n = len(self.text)
+        pos = max(0, min(pos, n))
+
+        start = pos
+        while start > 0 and self.text[start - 1] not in (" ", "\n"):
+            start -= 1
+
+        end = pos
+        while end < n and self.text[end] not in (" ", "\n"):
+            end += 1
+
+        return start, end
+
+    def _wrap_text(self):
+        self._ctrled_text_modif = True
+
+        # Remove last wrap's newlines, highest index first so the others stay valid
+        for nl_idx in sorted(self._wrap_newlines, reverse=True):
+            if nl_idx < len(self.text) and self.text[nl_idx] == "\n":  # only if it's still a newline
+                self.text = self.text[:nl_idx] + self.text[nl_idx + 1:]
+                if nl_idx < self.text_cursor_pos:
+                    self.text_cursor_pos -= 1
+
+        self._wrap_newlines = set()
+
+        font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold)
+        cutoff = self.size[0] - self.margin*2
+
+        i = 0
+        lines = self.text.split("\n")
+        while i < len(lines):
+            w, h = font.size(lines[i])
+
+            if w > cutoff:
+                cutoff_abs_pos = self._get_pos_from_coords(cutoff, (h + self.text_line_spacing) * i)
+                word_start, _ = self._word_bounds(cutoff_abs_pos)
+                line_start = sum(len(l) + 1 for l in lines[:i])
+
+                # Wrap a single word wider than the line
+                if word_start == line_start:
+                    word_start = cutoff_abs_pos
+                    if font.size(lines[i][:word_start - line_start])[0] > cutoff:
+                        word_start -= 1
+                    word_start = max(word_start, line_start + 1)  # always break after at least 1 char
+
+                self.text = self.text[:word_start] + "\n" + self.text[word_start:]
+                if word_start <= self.text_cursor_pos:
+                    self.text_cursor_pos += 1
+
+                self._wrap_newlines.add(word_start)
+                lines = self.text.split("\n")  # the rest of the line is now line i + 1
+
+            i += 1
+
+        self._ctrled_text_modif = False
+        self._wrap_dirty = False
+
     def draw(self):
         Widget.draw(self)
 
-        x, y = self.scroll_offset
-
         self.surface = pgmenu.draw.aarect(None, self.fill, (0, 0, *self.size.int_tuple), self.width, self.border_radius,
-                                          self.border_top_left_radius, self.border_top_right_radius, self.border_bottom_left_radius, self.border_bottom_right_radius,
+                                          self.border_top_left_radius, self.border_top_right_radius, self.border_bottom_left_radius,
+                                          self.border_bottom_right_radius,
                                           self.antialiasing, self.transparency, self.aa_strength, inner_fill=self.inner_fill,
-                                          inner_transparency=self.inner_transparency, inner_aa_strength=self.inner_aa_strength, inner_antialiasing=self.inner_antialiasing)
+                                          inner_transparency=self.inner_transparency, inner_aa_strength=self.inner_aa_strength,
+                                          inner_antialiasing=self.inner_antialiasing)
 
+        self.draw_text_typing()
+
+        self.draw_widgets()
+
+        self.blit_to_master()
+
+    def draw_text_typing(self):
+        if self._wrap_dirty:
+            self._wrap_text()
+
+        x, y = self.scroll_offset
         # Draw the selection underneath the text
         # Draw the selection underneath the text
-        if self._selection_start is not None:
+        if self._selection_start is not None and self.text != "":
             start = min(self._selection_start, self.text_cursor_pos)
             end = max(self._selection_start, self.text_cursor_pos)
 
@@ -188,7 +323,8 @@ class TextArea(Frame, TextMixin, ActionableMixin):
             end_line_idx, end_offset = self._get_split_idx(self.text, end, "\n")
 
             lines = self.text.split("\n")
-            text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold)
+            text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold, self.text_underline,
+                                         self.text_strikethrough)
             newline_width, line_height = text_font.size(" ")
             line_pitch = max(line_height + self.text_line_spacing, 1)
 
@@ -200,7 +336,7 @@ class TextArea(Frame, TextMixin, ActionableMixin):
             vis_bottom = vis_top + self.size.int_tuple[1]
 
             # Padding so clipped edges (and their rounded corners) fall outside the visible area
-            pad = round(line_height/2) + 2
+            pad = round(line_height / 2) + 2
 
             # Only the lines that intersect the window (line i spans [i*pitch, (i+1)*pitch))
             first_line = max(start_line_idx, vis_top // line_pitch)
@@ -246,13 +382,15 @@ class TextArea(Frame, TextMixin, ActionableMixin):
 
         # Render text
         text_surface = pgmenu.text.render(self.text, self.text_color, self.text_size, self.text_font, self.text_background, self.text_antialias,
-                                          self.text_italic, self.text_bold, self.text_strikethrough, self.text_underline, self.text_transparency, self.text_line_spacing)
+                                          self.text_italic, self.text_bold, self.text_strikethrough, self.text_underline, self.text_transparency,
+                                          self.text_line_spacing)
 
         self.blit(text_surface, (self.margin - x, self.margin - y))
 
         # Render text before cursor to know where to place the cursor
         if self.state == pgmenu.ACTIVE:
-            text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold)
+            text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold, self.text_underline,
+                                         self.text_strikethrough)
 
             line_idx, col_idx = self._get_split_idx(self.text, self.text_cursor_pos, "\n")
             line_text = self.text.split("\n")[line_idx][:col_idx]
@@ -267,43 +405,17 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                 self._cursor_scroll_key = cursor_key
                 self._scroll_to_cursor(text_cursor_rect)
 
-            text_cursor_surface = pgmenu.draw.aarect(None, self.text_cursor_fill, text_cursor_rect, self.text_cursor_width, self.text_cursor_border_radius,
-                                                self.text_cursor_border_top_left_radius, self.text_cursor_border_top_right_radius, self.text_cursor_border_bottom_left_radius, self.text_cursor_border_bottom_right_radius,
-                                                self.text_cursor_antialiasing, self.text_cursor_transparency, self.text_cursor_aa_strength, inner_fill=self.text_cursor_inner_fill,
-                                                inner_transparency=self.text_cursor_inner_transparency, inner_aa_strength=self.text_cursor_inner_aa_strength, inner_antialiasing=self.text_cursor_inner_antialiasing)
+            text_cursor_surface = pgmenu.draw.aarect(None, self.text_cursor_fill, text_cursor_rect, self.text_cursor_width,
+                                                     self.text_cursor_border_radius,
+                                                     self.text_cursor_border_top_left_radius, self.text_cursor_border_top_right_radius,
+                                                     self.text_cursor_border_bottom_left_radius, self.text_cursor_border_bottom_right_radius,
+                                                     self.text_cursor_antialiasing, self.text_cursor_transparency, self.text_cursor_aa_strength,
+                                                     inner_fill=self.text_cursor_inner_fill,
+                                                     inner_transparency=self.text_cursor_inner_transparency,
+                                                     inner_aa_strength=self.text_cursor_inner_aa_strength,
+                                                     inner_antialiasing=self.text_cursor_inner_antialiasing)
 
             self.blit(text_cursor_surface, (text_cursor_rect[0] + self.margin - x, text_cursor_rect[1] + self.margin - y))
-
-        self.draw_widgets()
-
-        self.blit_to_master()
-
-    def _get_mouse_text_pos(self):
-        """Text index under the mouse, or None if the mouse is over a child (scrollbar)."""
-        mouse = (pgmenu.vars.mouse_x, pgmenu.vars.mouse_y)
-
-        if any(w.rect.collidepoint(mouse) for w in self.widgets):
-            return None
-
-        x = mouse[0] - self.rect.topleft[0] - self.margin + self.scroll_offset.float_tuple[0]
-        y = mouse[1] - self.rect.topleft[1] - self.margin + self.scroll_offset.float_tuple[1]
-
-        return self._get_pos_from_coords(x, y)
-
-    def _word_bounds(self, pos):
-        """(start, end) of the word around pos, delimited by spaces and newlines."""
-        n = len(self.text)
-        pos = max(0, min(pos, n))
-
-        start = pos
-        while start > 0 and self.text[start - 1] not in (" ", "\n"):
-            start -= 1
-
-        end = pos
-        while end < n and self.text[end] not in (" ", "\n"):
-            end += 1
-
-        return start, end
 
     def _on_press(self):
         self.set_state(pgmenu.ACTIVE)
@@ -385,7 +497,7 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                     prev_time, prev_x, prev_y = self._prev_left_mouse_click
 
                     if current_time - prev_time < pgmenu.system.DOUBLE_CLICK_DELAY and \
-                            prev_x-5<=mouse_x<=prev_x+5 and prev_y-5<=mouse_y<=prev_y+5:
+                            prev_x - 5 <= mouse_x <= prev_x + 5 and prev_y - 5 <= mouse_y <= prev_y + 5:
 
                         self._word_anchor = self._word_bounds(pos)
                         self._selection_start, self.text_cursor_pos = self._word_anchor
@@ -417,12 +529,17 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                         self._selection_start = self.text_cursor_pos
 
                 if self._selection_start is not None and keys[pygame.K_c] and (keys[pygame.K_LCTRL] or keys[pygame.K_RCTRL]):
-                    # FIXME -> This is pygame-ce specific syntax
-                    pygame.scrap.put_text(self.text[start:end])
+                    if pgmenu.IS_CE:
+                        pygame.scrap.put_text(self.text[start:end])
+                    else:
+                        pygame.scrap.put(pygame.SCRAP_TEXT, self.text.encode())
 
                 if keys[pygame.K_v] and (keys[pygame.K_LCTRL] or keys[pygame.K_RCTRL]):
-                    # FIXME -> This is pygame-ce specific syntax
-                    scrap_text = pygame.scrap.get_text()
+                    if pgmenu.IS_CE:
+                        scrap_text = pygame.scrap.get_text()
+                    else:
+                        raw = pygame.scrap.get(pygame.SCRAP_TEXT)
+                        scrap_text = raw.decode(errors="ignore").rstrip("\x00") if raw else ""
 
                     if has_selection:
                         self.text = self.text[:start] + self.text[end:]
@@ -436,8 +553,10 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                     self.text_cursor_pos += len(scrap_text)
 
                 if self._selection_start is not None and keys[pygame.K_x] and (keys[pygame.K_LCTRL] or keys[pygame.K_RCTRL]):
-                    # FIXME -> This is pygame-ce specific syntax
-                    pygame.scrap.put_text(self.text[start:end])
+                    if pgmenu.IS_CE:
+                        pygame.scrap.put_text(self.text[start:end])
+                    else:
+                        pygame.scrap.put(pygame.SCRAP_TEXT, self.text.encode())
 
                     self.text = self.text[:start] + self.text[end:]
                     self.text_cursor_pos -= max(self.text_cursor_pos - self._selection_start, 0)
@@ -535,7 +654,8 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                     self.text_cursor_pos = len(self.text)
 
                 elif event.key == pygame.K_PAGEUP:
-                    text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold)
+                    text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold, self.text_underline,
+                                                 self.text_strikethrough)
                     line_height = text_font.get_height()
 
                     new_line_idx = line_idx - round(self.size[1] / line_height)
@@ -543,7 +663,8 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                     self.text_cursor_pos = self._get_abs_pos(self.text, new_line_idx, col_idx, "\n")
 
                 elif event.key == pygame.K_PAGEDOWN:
-                    text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold)
+                    text_font = pgmenu.text.Font(self.text_font, self.text_size, self.text_italic, self.text_bold, self.text_underline,
+                                                 self.text_strikethrough)
                     line_height = text_font.get_height()
 
                     new_line_idx = line_idx + round(self.size[1] / line_height)
@@ -551,7 +672,8 @@ class TextArea(Frame, TextMixin, ActionableMixin):
                     self.text_cursor_pos = self._get_abs_pos(self.text, new_line_idx, col_idx, "\n")
 
                 # Reset selection
-                if not (keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]) and not (keys[pygame.K_LCTRL] or keys[pygame.K_RCTRL]) and not (event.unicode and event.unicode.isprintable()):
+                if not (keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]) and not (keys[pygame.K_LCTRL] or keys[pygame.K_RCTRL]) and not (
+                        event.unicode and event.unicode.isprintable()):
                     self._selection_start = None
 
             elif event.type == pygame.KEYUP:

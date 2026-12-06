@@ -123,7 +123,7 @@ class AARect:
         self.format_rect()
 
         # If object doesn't exist, create it
-        if pgmenu.cache.lru_get(cache["aarect"], self.object_cache_id) is None:
+        if pgmenu.cache.lru_get("aarect", self.object_cache_id) is None:
             # Debug timer
             start = time.time()
             self.create_rect()
@@ -132,7 +132,7 @@ class AARect:
                 print(f"Drawing aa rect: End: {end}, Start: {start}, Seconds: {round(end - start, 4)} s, MS: {round((end - start) * 1000, 2)} ms, FPS: {utils.div(1, (end - start), 0)} fps")
 
         # retrieve object from cache
-        rect_surface = pgmenu.cache.lru_get(cache["aarect"], self.object_cache_id)
+        rect_surface = pgmenu.cache.lru_get("aarect", self.object_cache_id)
 
         # if surface is None -> not to be blit
         if self.surface:
@@ -199,7 +199,7 @@ class AARect:
         if self.width and self.inner_fill:
             rect_surfaces['rect_surface'].blit(rect_surfaces['overlay_rect_surface'], (self.width + aa_pixel_width, self.width + aa_pixel_width))
 
-        pgmenu.cache.lru_set(cache["aarect"], self.object_cache_id, rect_surfaces['rect_surface'])
+        pgmenu.cache.lru_set("aarect", self.object_cache_id, rect_surfaces['rect_surface'])
 
     def draw_rects(self):
         rect_surfaces = dict()
@@ -362,7 +362,7 @@ class AARect:
 
         cache_id = (border_radius, p.aa_pixel_width, p.antialiasing, p.inner_aa)
 
-        if pgmenu.cache.lru_get(cache["aarect_corner"], cache_id) is None:
+        if pgmenu.cache.lru_get("aarect_corner", cache_id) is None:
 
             aa_corner_surface = pygame.Surface((border_radius, border_radius), pygame.SRCALPHA)
 
@@ -406,9 +406,9 @@ class AARect:
                         # Draw pixel to antialiasing surface
                         pygame.gfxdraw.pixel(aa_corner_surface, x, y, color)
 
-            pgmenu.cache.lru_set(cache["aarect_corner"], cache_id, aa_corner_surface)
+            pgmenu.cache.lru_set("aarect_corner", cache_id, aa_corner_surface)
 
-        aa_corner_surface = pgmenu.cache.lru_get(cache["aarect_corner"], cache_id)
+        aa_corner_surface = pgmenu.cache.lru_get("aarect_corner", cache_id)
 
         # Blit corners to correct size corners
         if self.draw_border_top_left_radius:

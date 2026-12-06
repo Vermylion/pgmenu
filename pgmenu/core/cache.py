@@ -33,22 +33,23 @@ class Cache(OrderedDict):
         return super().move_to_end(self._normalize(key), last)
 
 
-def lru_get(cache, key):
-    if key in cache:
-        cache.move_to_end(key)  # mark as recently used
-        return cache[key]
+def lru_get(cache_name, key):
+    called_cache = pgmenu.vars.cache[cache_name]
+    if key in called_cache:
+        called_cache.move_to_end(key)  # mark as recently used
+        return called_cache[key]
 
     return None
 
 
-def lru_set(cache, key, value):
-    if key in cache:
-        cache.move_to_end(key)
-    cache[key] = value
+def lru_set(cache_name, key, value):
+    called_cache = pgmenu.vars.cache[cache_name]
+    if key in called_cache:
+        called_cache.move_to_end(key)
+    called_cache[key] = value
 
-    if len(cache) > pgmenu.system.MAX_CACHE_SIZE:
-        cache.popitem(last=False)  # remove least recently used
-
+    if len(called_cache) > pgmenu.vars.cache_size[cache_name]:
+        called_cache.popitem(last=False)  # remove least recently used
 
 def clear_cache():
     for cache_dict in pgmenu.vars.cache.values():
@@ -60,12 +61,12 @@ def cached_smoothscale(surface: pygame.Surface,
     """Resizes surface with pygame.transform.smoothscale and caches result"""
     cache_id = (surface, size)
 
-    cache_surface = pgmenu.cache.lru_get(pgmenu.vars.cache["surface"], cache_id)
+    cache_surface = pgmenu.cache.lru_get("surface", cache_id)
 
     if cache_surface is None:
         cache_surface = pygame.transform.smoothscale(surface, size)
 
-        pgmenu.cache.lru_set(pgmenu.vars.cache["surface"], cache_id, cache_surface)
+        pgmenu.cache.lru_set("surface", cache_id, cache_surface)
 
     return cache_surface.copy()
 
@@ -78,7 +79,7 @@ def cached_surface(size: list[int, int] | tuple[int, int],
 
     cache_id = (size, flags, depth, masks)
 
-    surface = pgmenu.cache.lru_get(pgmenu.vars.cache["surface"], cache_id)
+    surface = pgmenu.cache.lru_get("surface", cache_id)
 
     if surface is None:
         args = [size]
@@ -92,6 +93,6 @@ def cached_surface(size: list[int, int] | tuple[int, int],
 
         surface = pygame.Surface(*args)
 
-        pgmenu.cache.lru_set(pgmenu.vars.cache["surface"], cache_id, surface)
+        pgmenu.cache.lru_set("surface", cache_id, surface)
 
     return surface.copy()

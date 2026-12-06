@@ -7,8 +7,6 @@ from pgmenu.base import mixins
 __all__ = ["init", "draw_all", "update", "request_cursor"]
 
 
-# TODO -> Limit certain actions like mouse down, even if we're using events (in case someone uses event)
-
 # TODO -> Add more actions -> on_...()
 
 # TODO -> To change widget animation requires lambda: func(widget) -> can maybe simplify it? -> AnimateEvent
@@ -26,6 +24,9 @@ def init():
 
 def _first_update_init():
     pgmenu.vars._first_update_call = True
+
+    if not pgmenu.IS_CE:
+        pygame.scrap.init()
 
     pygame.key.set_repeat(pgmenu.system.KEY_REPEAT_DELAY, pgmenu.system.KEY_REPEAT_INTERVAL)
 
@@ -91,37 +92,20 @@ def _widget_kb_selection():
                 break
 
 
-def _merge_wheel_events(events):
-    """Merge MOUSEWHEEL events into one and drop legacy wheel button events."""
-    _WHEEL_BUTTONS = (4, 5, 6, 7)  # legacy wheel "buttons" SDL still emits
-    merged = []
-    x = y = 0
-    px = py = 0.0
-    last = None
+def _merge_events(events):
+
+    merged_events = dict()
 
     for event in events:
-        if event.type == pygame.MOUSEWHEEL:
-            x += event.x
-            y += event.y
-            px += getattr(event, "precise_x", event.x)
-            py += getattr(event, "precise_y", event.y)
-            last = event
-
-        elif event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP) and event.button in _WHEEL_BUTTONS:
-            continue  # wheel emulation, not a real click
-
+        if not event.type in merged_events:
+            merged_events[event.type] = event.dict
         else:
-            merged.append(event)
+            t_event = merged_events[event.type]
+            merged_events[event.type] = {key: event.dict[key] + t_event[key] if isinstance(t_event[key], (int, float)) else t_event[key] for key in event.dict}
 
-    if last is not None:
-        merged.append(pygame.event.Event(
-            pygame.MOUSEWHEEL,
-            x=x, y=y, precise_x=px, precise_y=py,
-            flipped=getattr(last, "flipped", False),
-            which=getattr(last, "which", 0),
-        ))
+    events = [pygame.event.Event(event, **merged_events[event]) for event in merged_events]
 
-    return merged
+    return events
 
 
 def _update_dt():
@@ -134,6 +118,7 @@ def _update_dt():
 def update(events):
     # Hacky solution for getting base window size
     # Detects first call to update
+
     if not pgmenu.vars._first_update_call:
         _first_update_init()
 
@@ -142,7 +127,7 @@ def update(events):
 
     # Format input, so we can iterate it if event is passed as input instead of events
     events = [events] if isinstance(events, pygame.event.Event) else list(events)
-    events = _merge_wheel_events(events)
+    events = _merge_events(events)
     # General idle event for update logic
     events.append(pygame.event.Event(pgmenu.IDLE_EVENT))
 

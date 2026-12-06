@@ -28,7 +28,7 @@ def fit_rects(dest_rect: tuple[int, int],
 
     cache_id = (dest_rect, rects, margin)
 
-    cached = pgmenu.cache.lru_get(cache["rect"], cache_id)
+    cached = pgmenu.cache.lru_get("rect", cache_id)
     if cached is not None:
         return cached
 
@@ -76,7 +76,7 @@ def fit_rects(dest_rect: tuple[int, int],
     if len(positioned_rects) == 1:
         positioned_rects = positioned_rects[0]
 
-    pgmenu.cache.lru_set(cache["rect"], cache_id, positioned_rects)
+    pgmenu.cache.lru_set("rect", cache_id, positioned_rects)
 
     return positioned_rects
 
@@ -88,7 +88,7 @@ def center_rects(dest_rect: tuple[int, int, int, int],
 
     cache_id = (dest_rect, rects, center_x, center_y)
 
-    cached = pgmenu.cache.lru_get(cache["rect"], cache_id)
+    cached = pgmenu.cache.lru_get("rect", cache_id)
     if cached is not None:
         return cached
 
@@ -120,6 +120,6 @@ def center_rects(dest_rect: tuple[int, int, int, int],
     if len(shifted_rects) == 1:
         shifted_rects = shifted_rects[0]
 
-    pgmenu.cache.lru_set(cache["rect"], cache_id, shifted_rects)
+    pgmenu.cache.lru_set("rect", cache_id, shifted_rects)
 
     return shifted_rects
