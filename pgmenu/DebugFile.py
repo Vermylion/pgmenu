@@ -7,7 +7,7 @@ screen = window.screen
 
 size = (900, 600)
 
-textarea = pgmenu.widgets.TextArea(screen, pgmenu.position.center_coords(size, (0, 0, *screen.get_size())), size, margin=25, text="", animation_precision=0)
+textarea = pgmenu.widgets.TextArea(screen, pgmenu.position.center_coords(size, (0, 0, *screen.get_size())), size, margin=25, text="", animation_precision=0, wrap_text=True)
 scrollbar_x = pgmenu.widgets.Scrollbar(textarea, pgmenu.BOTTOM)
 scrollbar_y = pgmenu.widgets.Scrollbar(textarea, pgmenu.RIGHT)
 

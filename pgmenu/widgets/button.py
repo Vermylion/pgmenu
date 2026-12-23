@@ -54,8 +54,6 @@ class Button(Widget, RectMixin, TextMixin, ActionableMixin):
         self.width = resolve(width, "width", self.type)
         self.border_radius = resolve(border_radius, "border_radius", self.type, round(min(self.size) / 3))
 
-        pgmenu.widgets.add(self)
-
     def draw(self):
         super().draw()
 

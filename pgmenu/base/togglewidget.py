@@ -2,24 +2,60 @@ import pygame
 import pgmenu
 from pgmenu.core import cache
 
+from pgmenu.core.animation import Animate, AnimateTuple, AnimateSurface, AnimateType
 from pgmenu.base.widget import Widget
 from pgmenu.base.mixins import RectMixin, TextMixin, ActionableMixin
+from pgmenu.core.theme import resolve, resolve_kwarg
+from pgmenu.vars.constants import THEME
 
 
 __all__ = ["ToggleWidget"]
 
 
-# TODO -> Rewrite, like I mean this is a mess
-#       -> New inheritance means __init__ is possible
-
-
 class ToggleWidget(Widget, RectMixin, TextMixin, ActionableMixin):
-    """
-    Shared base for indicator+label widgets (Checkbox, Radiobutton, ...).
-    Subclasses set, before super().__init__():
-        self._set_indicator("prefix_")
-        self._set_on_attr("name")
-    """
+
+    def __init__(self,
+                 master: pygame.Surface | Widget,
+                 coords: list | tuple | AnimateTuple = THEME,
+                 size: int | list | tuple | Animate | AnimateTuple = THEME,
+                 fill: tuple[int, int, int] | AnimateTuple | pygame.Surface | AnimateSurface = THEME,
+                 text: str | None = THEME,
+                 text_color: tuple[int, int, int] | AnimateTuple = THEME,
+                 margin: int | Animate = THEME,
+                 width: int | Animate = THEME,
+                 border_radius: int | Animate = THEME,
+                 on: bool = THEME,
+                 **kwargs):
+
+        self.set_type(pgmenu.TOGGLEWIDGET)
+
+        super().__init__(**kwargs)
+
+        self.master = master
+        self.coords = resolve(coords, "coords", self.type)
+        self.size = self._format_size(size)
+        self.fill = resolve(fill, "fill", self.type)
+
+        self.text = resolve(text, "text", self.type)
+        self.text_color = resolve(text_color, "text_color", self.type)
+        self.margin = resolve(margin, "margin", self.type)
+
+        self.width = resolve(width, "width", self.type)
+        self.border_radius = resolve(border_radius, "border_radius", self.type, round(min(self.size) / 3.3))
+
+        self.on = resolve(on, "on", self.type)
+        self._on_attr = resolve_kwarg(kwargs, "_on_attr", self.type, "on")
+
+        self.text_side = resolve_kwarg(kwargs, "text_side", self.type)
+        self.text_margin = resolve_kwarg(kwargs, "text_margin", self.type)
+        self.text_side_margin = resolve_kwarg(kwargs, "text_side_margin", self.type, self.margin.base_value)
+
+        # Indicator kwargs attributes
+        self._indicator_prefix = resolve_kwarg(kwargs, "_indicator_prefix", self.type, "indicator_")
+
+        self._init_rect(kwargs, self._indicator_prefix)
+
+        setattr(self, f"{self._indicator_prefix}border_radius", resolve_kwarg(kwargs, f"{self._indicator_prefix}border_radius", self.type, self.border_radius.base_value - self.margin.base_value))
 
     @property
     def is_on(self):
@@ -28,12 +64,6 @@ class ToggleWidget(Widget, RectMixin, TextMixin, ActionableMixin):
     @is_on.setter
     def is_on(self, value):
         setattr(self, self._on_attr, value)
-
-    def _set_on_attr(self, name):
-        self._on_attr = name
-
-    def _set_indicator(self, prefix):
-        self._indicator_prefix = prefix
 
     def _indicator(self, name):
         return getattr(self, f"{self._indicator_prefix}{name}")

@@ -89,6 +89,9 @@ class Widget:
         # Widget's resting size for centered placement
         self._rest_size = None
 
+        # Add widget to internal handling (update, etc.)
+        pgmenu.widgets.add(self)
+
     def __setattr__(self, key, value):
 
         # Prevent redefining animations if it's the same value

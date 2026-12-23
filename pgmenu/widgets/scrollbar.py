@@ -64,8 +64,6 @@ class Scrollbar(Widget, RectMixin, ActionableMixin):
         if not isinstance(kwargs.get("transparency", None), AnimateType):
             self.transparency = pgmenu.animation.Animate(self.base_transparency, self.transparency, self.animation_duration, self.animation_curve, self.animation_precision)
 
-        pgmenu.widgets.add(self)
-
     def __setattr__(self, key, value):
         super().__setattr__(key, value)
 

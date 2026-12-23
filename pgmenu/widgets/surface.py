@@ -32,8 +32,6 @@ class Surface(Widget):
         # Shadow attribute to resize surface
         self._surface = surface
 
-        pgmenu.widgets.add(self)
-
     def __setattr__(self, key, value):
 
         super().__setattr__(key, value)

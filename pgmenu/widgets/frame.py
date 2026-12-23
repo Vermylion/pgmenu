@@ -59,8 +59,6 @@ class Frame(Widget, RectMixin):
         self.widgets = []
         self._widgets_to_blit = {}
 
-        pgmenu.widgets.add(self)
-
     def __setattr__(self, key, value):
         if key == "content_size" and not isinstance(value, AnimateType):
             w, h = self._make_2d(value)

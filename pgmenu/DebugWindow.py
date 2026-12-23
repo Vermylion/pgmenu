@@ -95,7 +95,7 @@ to
 use
 this
 yk"""
-textarea = pgmenu.widgets.TextArea(frame, (50, 450), (250, 250), content_size=(600, 600), text=test_text)
+textarea = pgmenu.widgets.TextArea(frame, (50, 450), (250, 250), content_size=(600, 600), text=test_text, wrap_text=False)
 
 scrollbar_text_x = pgmenu.widgets.Scrollbar(textarea, pgmenu.BOTTOM)
 scrollbar_text_y = pgmenu.widgets.Scrollbar(textarea, pgmenu.RIGHT)

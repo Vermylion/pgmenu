@@ -50,9 +50,6 @@ class Label(Widget):
         self.transparency = resolve(transparency, "transparency", self.type)
         self.line_spacing = resolve(line_spacing, "line_spacing", self.type)
 
-        # Add widget to widget list
-        pgmenu.widgets.add(self)
-
     def draw(self):
         super().draw()
 

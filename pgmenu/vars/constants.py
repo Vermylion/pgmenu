@@ -26,6 +26,7 @@ HORIZONTAL = "horizontal"
 VERTICAL = "vertical"
 # Widget types constants
 WIDGET = "widget"
+TOGGLEWIDGET = "togglewidget"
 LABEL = "label"
 SURFACE = "surface"
 FRAME = "frame"

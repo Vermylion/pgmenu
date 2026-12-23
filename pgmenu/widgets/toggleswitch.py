@@ -28,23 +28,14 @@ class ToggleSwitch(ToggleWidget):
 
         self.set_type(pgmenu.TOGGLESWITCH)
 
-        self._set_indicator("thumb_")
-        self._set_on_attr("on")
+        super().__init__(master, coords, size, fill, text, text_color, margin, width, border_radius, on,
+                         _on_attr="on", _indicator_prefix="thumb_",
+                         **kwargs)
 
-        super().__init__(**kwargs)
-
-        self.master = master
-        self.coords = resolve(coords, "coords", self.type)
-        self.size = self._format_size(size)
-
-        self.fill = resolve(fill, "fill", self.type)
         self.final_fill = resolve_kwarg(kwargs, "final_fill", self.type)
         # Setting base custom animation
         if not isinstance(fill, AnimateType):
             self.fill = pgmenu.animation.AnimateTuple((self.fill[0], self.final_fill[0]), (self.fill[1], self.final_fill[1]), (self.fill[2], self.final_fill[2]), duration=self.animation_duration, curve=self.animation_curve, precision=self.animation_precision)
-
-        self.text = resolve(text, "text", self.type)
-        self.text_color = resolve(text_color, "text_color", self.type)
 
         self.thumb_fill = resolve(thumb_fill, "thumb_fill", self.type)
         self.thumb_final_fill = resolve_kwarg(kwargs, "thumb_final_fill", self.type)
@@ -53,24 +44,14 @@ class ToggleSwitch(ToggleWidget):
             self.thumb_fill = pgmenu.animation.AnimateTuple((self.thumb_fill[0], self.thumb_final_fill[0]), (self.thumb_fill[1], self.thumb_final_fill[1]), (self.thumb_fill[2], self.thumb_final_fill[2]), duration=self.animation_duration, curve=self.animation_curve, precision=self.animation_precision)
 
         self.final_margin = resolve_kwarg(kwargs, "final_margin", self.type)
-        self.margin = resolve(margin, "margin", self.type)
         # Setting base custom animation
         if not isinstance(margin, AnimateType):
             self.margin = pgmenu.animation.Animate(self.margin, self.final_margin, self.animation_duration, self.animation_curve, self.animation_precision)
 
-        self.width = resolve(width, "width", self.type)
-        self.border_radius = resolve(border_radius, "border_radius", self.type, round(min(self.size) / 3.3))
-
         self.on = resolve(on, "on", self.type)
 
-        # Kwargs attributes
-        self.text_side = resolve_kwarg(kwargs, "text_side", self.type)
-        self.text_margin = resolve_kwarg(kwargs, "text_margin", self.type)
-        self.text_side_margin = resolve_kwarg(kwargs, "text_side_margin", self.type, self.margin.base_value)
-        # Checkmark (rect) kwargs attributes
-        self._init_rect(kwargs, "thumb_")
+        # Thumb attributes
         self.thumb_rect = (0, 0, 0, 0)
-        self.thumb_border_radius = resolve_kwarg(kwargs, "thumb_border_radius", self.type, self.border_radius.base_value - self.margin.base_value)
 
         self.toggle_direction = resolve_kwarg(kwargs, "toggle_direction", self.type)
 
@@ -78,8 +59,6 @@ class ToggleSwitch(ToggleWidget):
         # Setting base custom animation
         if not isinstance(kwargs.get("transition"), AnimateType):
             self.transition = pgmenu.animation.Animate(self.transition, 1, self.animation_duration, self.animation_curve, None)
-
-        pgmenu.widgets.add(self)
 
     def __setattr__(self, key, value):
         super().__setattr__(key, value)
